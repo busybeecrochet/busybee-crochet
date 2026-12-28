@@ -429,16 +429,21 @@ Sa forme originale et sa texture moelleuse en font une petite création pleine d
    }
 
    // L’export public vérifié complète la vue Supabase si celle-ci est en retard.
+   // Regroupe aussi les variantes avec des espaces différents dans le nom
+   // (ex. « Sapin ( petite taille) » et « Sapin (petite taille) »).
+   const normalizeProductName = name => (name||'').trim().replace(/\\s+/g,' ').toLocaleLowerCase('fr');
    const byName=new Map();
-   BUSYBEE_PUBLIC_EXPORT.forEach(p=>byName.set((p.name||'').trim().toLocaleLowerCase('fr'),p));
+   BUSYBEE_PUBLIC_EXPORT.forEach(p=>byName.set(normalizeProductName(p.name),p));
    liveProducts.forEach(p=>{
-    const key=(p.name||'').trim().toLocaleLowerCase('fr');
+    const key=normalizeProductName(p.name);
     if(!key)return;
     const exported=byName.get(key);
     byName.set(key, exported ? {...exported,...p,
+      name:exported.name||p.name,
       photo_url:p.photo_url||exported.photo_url,
       description:p.description||exported.description,
-      quantity_available:(p.quantity_available==null?exported.quantity_available:p.quantity_available)
+      // Conserve le stock vérifié de l’export s’il est supérieur au doublon Supabase.
+      quantity_available:Math.max(Number(p.quantity_available)||0,Number(exported.quantity_available)||0)
     } : p);
    });
    allProducts=[...byName.values()].filter(p=>p.is_available!==false && Number(p.quantity_available)>0);
