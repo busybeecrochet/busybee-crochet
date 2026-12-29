@@ -431,7 +431,7 @@ Sa forme originale et sa texture moelleuse en font une petite création pleine d
    // L’export public vérifié complète la vue Supabase si celle-ci est en retard.
    // Regroupe aussi les variantes avec des espaces différents dans le nom
    // (ex. « Sapin ( petite taille) » et « Sapin (petite taille) »).
-   const normalizeProductName = name => (name||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('fr');
+   const normalizeProductName = name => (name||'').trim().replace(/\s+/g,' ').replace(/\s*\(\s*/g,' (').replace(/\s*\)/g,')').toLocaleLowerCase('fr');
    const byName=new Map();
    BUSYBEE_PUBLIC_EXPORT.forEach(p=>byName.set(normalizeProductName(p.name),p));
    liveProducts.forEach(p=>{
