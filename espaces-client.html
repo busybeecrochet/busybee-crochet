@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mon espace — BusyBee Crochet</title>
+  <meta name="description" content="Connexion et création de compte BusyBee Crochet.">
+  <style>
+    :root{--ink:#46372f;--brown:#786052;--cream:#f7f2e9;--paper:#fffdf9;--line:#e7ded2;--muted:#82766d}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;background:linear-gradient(135deg,#f6f0e6,#eee3d5);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;display:grid;place-items:center;padding:24px}
+    main{width:min(100%,520px);background:var(--paper);border:1px solid var(--line);border-radius:24px;padding:34px;box-shadow:0 18px 55px #4c382012}
+    header{text-align:center;margin-bottom:26px}
+    .bee{font-size:34px}.brand{font-family:Georgia,serif;font-size:30px;margin:5px 0}.sub{color:var(--muted);font-size:12px;letter-spacing:2px;text-transform:uppercase}
+    .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#f3eee6;padding:5px;border-radius:30px;margin:24px 0}
+    button{font:inherit;cursor:pointer;border:0}
+    .tab{padding:11px;border-radius:25px;background:transparent;color:var(--brown)}
+    .tab.active{background:#fff;box-shadow:0 2px 8px #46372f12}
+    label{display:block;font-size:14px;margin:15px 0 6px}
+    input{width:100%;padding:13px 14px;border:1px solid var(--line);border-radius:12px;background:#fffdfb;color:var(--ink);font:inherit}
+    input:focus{outline:2px solid #bca58e;outline-offset:1px}
+    .primary{width:100%;margin-top:22px;padding:14px;border-radius:28px;background:var(--brown);color:white;font-weight:600}
+    .primary:disabled{opacity:.6;cursor:wait}
+    .secondary{display:block;margin:15px auto 0;background:none;color:var(--brown);text-decoration:underline}
+    .message{margin-top:16px;padding:12px 14px;border-radius:12px;background:#f5f0e8;color:var(--ink);white-space:pre-wrap}
+    .message.error{background:#fff0ed;color:#8c3026}.message.ok{background:#edf5ed;color:#285d36}
+    .hidden{display:none!important}.hint{font-size:12px;color:var(--muted);margin-top:18px;text-align:center}
+    .dashboard{padding:18px;background:#f8f4ee;border-radius:16px;margin-top:18px}
+    a{color:var(--brown)}
+    @media(max-width:480px){main{padding:24px 19px}.brand{font-size:26px}}
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="bee">🐝</div>
+    <div class="brand">BusyBee Crochet</div>
+    <div class="sub">Un petit espace rien qu'à vous</div>
+  </header>
+
+  <section id="authView">
+    <div class="tabs">
+      <button class="tab active" id="loginTab" type="button">Me connecter</button>
+      <button class="tab" id="signupTab" type="button">Créer un compte</button>
+    </div>
+
+    <form id="authForm">
+      <div id="nameFields" class="hidden">
+        <label for="firstName">Prénom</label>
+        <input id="firstName" autocomplete="given-name">
+        <label for="lastName">Nom</label>
+        <input id="lastName" autocomplete="family-name">
+      </div>
+
+      <label for="email">Adresse e-mail</label>
+      <input id="email" type="email" autocomplete="email" required>
+
+      <label for="password">Mot de passe</label>
+      <input id="password" type="password" autocomplete="current-password" minlength="10" required>
+
+      <button class="primary" id="submitButton" type="submit">Me connecter</button>
+    </form>
+
+    <button class="secondary" id="forgotButton" type="button">Mot de passe oublié ?</button>
+    <div id="message" class="message hidden" role="status" aria-live="polite"></div>
+  </section>
+
+  <section id="recoveryView" class="hidden">
+    <h2>Choisir un nouveau mot de passe</h2>
+    <p>Votre lien de récupération a été reconnu. Choisissez un nouveau mot de passe.</p>
+    <form id="recoveryForm">
+      <label for="newPassword">Nouveau mot de passe</label>
+      <input id="newPassword" type="password" minlength="10" autocomplete="new-password" required>
+      <label for="confirmPassword">Confirmer le mot de passe</label>
+      <input id="confirmPassword" type="password" minlength="10" autocomplete="new-password" required>
+      <button class="primary" type="submit">Enregistrer le nouveau mot de passe</button>
+    </form>
+    <div id="recoveryMessage" class="message hidden" role="status" aria-live="polite"></div>
+  </section>
+
+  <section id="accountView" class="hidden">
+    <h2 id="welcome">Bienvenue</h2>
+    <div class="dashboard" id="accountInfo"></div>
+    <button class="primary" id="logoutButton" type="button">Me déconnecter</button>
+  </section>
+
+  <p class="hint">BusyBee Crochet · fait avec soin 🤎</p>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(() => {
+  const SUPABASE_URL = 'https://tmkkllvubacutvruyrnf.supabase.co';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_C0_9e8s83AnV38tuIPMmTQ_IjD1ge7z';
+  const REDIRECT_URL = 'https://busybeecrochet.github.io/busybee-crochet/espaces-client.html';
+
+  const $ = id => document.getElementById(id);
+  const authView = $('authView'), recoveryView = $('recoveryView'), accountView = $('accountView');
+  let mode = 'login';
+  let supabaseClient;
+
+  function showMessage(text, kind='') {
+    const box = $('message');
+    box.textContent = text;
+    box.className = 'message' + (kind ? ' ' + kind : '');
+  }
+  function showRecoveryMessage(text, kind='') {
+    const box = $('recoveryMessage');
+    box.textContent = text;
+    box.className = 'message' + (kind ? ' ' + kind : '');
+  }
+  function setMode(next) {
+    mode = next;
+    $('loginTab').classList.toggle('active', mode === 'login');
+    $('signupTab').classList.toggle('active', mode === 'signup');
+    $('nameFields').classList.toggle('hidden', mode !== 'signup');
+    $('forgotButton').classList.toggle('hidden', mode !== 'login');
+    $('submitButton').textContent = mode === 'login' ? 'Me connecter' : 'Créer mon compte';
+    $('password').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
+    $('message').className = 'message hidden';
+  }
+  function showView(which) {
+    authView.classList.toggle('hidden', which !== 'auth');
+    recoveryView.classList.toggle('hidden', which !== 'recovery');
+    accountView.classList.toggle('hidden', which !== 'account');
+  }
+
+  async function renderAccount(user) {
+    showView('account');
+    $('welcome').textContent = 'Bienvenue dans votre espace';
+    $('accountInfo').textContent = 'Vérification de votre accès…';
+    const { data: adminRow, error: adminError } = await supabaseClient
+      .from('busybee_admins').select('user_id').eq('user_id', user.id).maybeSingle();
+
+    if (adminError) {
+      $('accountInfo').textContent = 'Connexion réussie. La vérification des droits administrateur n’a pas pu aboutir. Votre compte reste connecté ; contactez l’administratrice pour vérifier la configuration.';
+      return;
+    }
+    if (adminRow) {
+      $('accountInfo').innerHTML = '<strong>Espace administrateur reconnu.</strong><p>La connexion est établie. Le tableau de gestion sera ajouté dans une prochaine étape.</p>';
+    } else {
+      $('accountInfo').innerHTML = '<strong>Espace client</strong><p>Votre compte est connecté. Le profil, le panier et le suivi des commandes seront ajoutés ici.</p>';
+    }
+  }
+
+  async function start() {
+    if (!window.supabase) {
+      showMessage('Impossible de charger le module de connexion. Vérifiez votre connexion Internet puis rechargez la page.', 'error');
+      return;
+    }
+    supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+      auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true }
+    });
+
+    const params = new URLSearchParams(location.search);
+    const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+    const authError = params.get('error_description') || hash.get('error_description');
+    if (authError) {
+      showView('auth');
+      showMessage('Le lien de récupération ou de confirmation a été refusé : ' + authError.replace(/\+/g,' '), 'error');
+      return;
+    }
+
+    const { data: { session } } = await supabaseClient.auth.getSession();
+    if (hash.get('type') === 'recovery' || params.get('type') === 'recovery') {
+      showView('recovery');
+      return;
+    }
+    if (session?.user) {
+      await renderAccount(session.user);
+      return;
+    }
+    showView('auth');
+  }
+
+  $('loginTab').addEventListener('click', () => setMode('login'));
+  $('signupTab').addEventListener('click', () => setMode('signup'));
+
+  $('authForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!supabaseClient) return showMessage('Le service de connexion n’est pas disponible. Rechargez la page.', 'error');
+    const button = $('submitButton');
+    button.disabled = true;
+    button.textContent = 'Veuillez patienter…';
+    try {
+      const email = $('email').value.trim();
+      const password = $('password').value;
+      if (mode === 'signup') {
+        const firstName = $('firstName').value.trim();
+        const lastName = $('lastName').value.trim();
+        if (!firstName || !lastName) throw new Error('Veuillez renseigner votre prénom et votre nom.');
+        const { data, error } = await supabaseClient.auth.signUp({
+          email, password,
+          options: {
+            emailRedirectTo: REDIRECT_URL,
+            data: { first_name: firstName, last_name: lastName }
+          }
+        });
+        if (error) throw error;
+        if (data.user && data.session) {
+          const { error: profileError } = await supabaseClient.from('busybee_customer_profiles').upsert({
+            user_id: data.user.id, first_name: firstName, last_name: lastName
+          }, { onConflict: 'user_id' });
+          if (profileError) throw profileError;
+          await renderAccount(data.user);
+        } else {
+          showMessage('Demande de création envoyée. Consultez votre boîte e-mail pour confirmer votre adresse avant de vous connecter.', 'ok');
+        }
+      } else {
+        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        await renderAccount(data.user);
+      }
+    } catch (error) {
+      showMessage(error.message || 'Une erreur est survenue. Réessayez.', 'error');
+    } finally {
+      button.disabled = false;
+      button.textContent = mode === 'login' ? 'Me connecter' : 'Créer mon compte';
+    }
+  });
+
+  $('forgotButton').addEventListener('click', async () => {
+    if (!supabaseClient) return showMessage('Le service de connexion n’est pas disponible.', 'error');
+    const email = $('email').value.trim();
+    if (!email) return showMessage('Saisissez votre adresse e-mail avant de demander un lien de récupération.', 'error');
+    try {
+      const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo: REDIRECT_URL });
+      if (error) throw error;
+      showMessage('Un e-mail de récupération a été demandé. Consultez votre boîte de réception et vos courriers indésirables.', 'ok');
+    } catch (error) {
+      showMessage(error.message || 'Impossible d’envoyer le lien de récupération.', 'error');
+    }
+  });
+
+  $('recoveryForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    const password = $('newPassword').value;
+    if (password !== $('confirmPassword').value) return showRecoveryMessage('Les deux mots de passe ne correspondent pas.', 'error');
+    try {
+      const { error } = await supabaseClient.auth.updateUser({ password });
+      if (error) throw error;
+      showRecoveryMessage('Mot de passe modifié. Vous pouvez maintenant vous connecter.', 'ok');
+      setTimeout(() => { history.replaceState(null, '', REDIRECT_URL); showView('auth'); setMode('login'); }, 1800);
+    } catch (error) {
+      showRecoveryMessage(error.message || 'Impossible de modifier le mot de passe.', 'error');
+    }
+  });
+
+  $('logoutButton').addEventListener('click', async () => {
+    await supabaseClient.auth.signOut();
+    showView('auth');
+    setMode('login');
+    showMessage('Vous êtes déconnecté.', 'ok');
+  });
+
+  start().catch(error => {
+    showView('auth');
+    showMessage(error.message || 'Erreur au démarrage de la page.', 'error');
+  });
+})();
+</script>
+</body>
+</html>
